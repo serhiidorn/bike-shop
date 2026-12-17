@@ -1,0 +1,34 @@
+{
+  "fields": [
+    {"id": "saddle", "type": "choice", "label": "Сідло", "required": true, "choices": [
+      {"id": "black", "label": "Чорне", "price": 0}, {"id": "brown", "label": "Коричневе", "price": 245000}]},
+    {"id": "bell", "type": "choice", "label": "Дзвінок", "choices": [
+      {"id": "brass", "label": "Латунний", "price": 32050}, {"id": "steel", "label": "Сталевий", "price": 21000}]},
+    {"id": "rack", "type": "toggle", "label": "Багажник", "price": 189000},
+    {"id": "straps", "type": "quantity", "label": "Стяжки", "price": 6000, "max": 4, "when": {"field": "rack", "value": "1"}},
+    {"id": "bag", "type": "toggle", "label": "Чохол", "price": 5000, "when": {"field": "bell", "value": "brass"}},
+    {"id": "name", "type": "text", "label": "Напис", "price": 4000, "max": 8}
+  ],
+  "cases": [
+    {"title": "only the required option", "input": {"saddle": "black"}, "clean": {"saddle": "black"}, "total": 0, "invalid": []},
+    {"title": "required option is missing", "input": {}, "clean": {}, "total": 0, "invalid": ["saddle"]},
+    {"title": "unknown choice", "input": {"saddle": "gold"}, "clean": {}, "total": 0, "invalid": ["saddle"]},
+    {"title": "several options add up", "input": {"saddle": "brown", "bell": "brass", "rack": "1"}, "clean": {"saddle": "brown", "bell": "brass", "rack": "1"}, "total": 466050, "invalid": []},
+    {"title": "quantity times price", "input": {"saddle": "black", "rack": "1", "straps": "3"}, "clean": {"saddle": "black", "rack": "1", "straps": 3}, "total": 207000, "invalid": []},
+    {"title": "a hidden option costs nothing", "input": {"saddle": "black", "straps": "3", "bag": "1"}, "clean": {"saddle": "black"}, "total": 0, "invalid": []},
+    {"title": "too many pieces", "input": {"saddle": "black", "rack": "1", "straps": "5"}, "clean": {"saddle": "black", "rack": "1"}, "total": 189000, "invalid": ["straps"]},
+    {"title": "negative quantity", "input": {"saddle": "black", "rack": "1", "straps": "-2"}, "clean": {"saddle": "black", "rack": "1"}, "total": 189000, "invalid": ["straps"]},
+    {"title": "leading zeros are a number", "input": {"saddle": "black", "rack": "1", "straps": "02"}, "clean": {"saddle": "black", "rack": "1", "straps": 2}, "total": 201000, "invalid": []},
+    {"title": "only zeros mean nothing", "input": {"saddle": "black", "rack": "1", "straps": "00"}, "clean": {"saddle": "black", "rack": "1"}, "total": 189000, "invalid": []},
+    {"title": "zero pieces mean nothing", "input": {"saddle": "black", "rack": "1", "straps": "0"}, "clean": {"saddle": "black", "rack": "1"}, "total": 189000, "invalid": []},
+    {"title": "a switch takes only 1", "input": {"saddle": "black", "rack": "yes"}, "clean": {"saddle": "black"}, "total": 0, "invalid": []},
+    {"title": "price per letter, Ukrainian", "input": {"saddle": "black", "name": "Їжак"}, "clean": {"saddle": "black", "name": "Їжак"}, "total": 16000, "invalid": []},
+    {"title": "spaces are free and collapsed", "input": {"saddle": "black", "name": "  Ой \t да "}, "clean": {"saddle": "black", "name": "Ой да"}, "total": 16000, "invalid": []},
+    {"title": "text of spaces is empty", "input": {"saddle": "black", "name": "   "}, "clean": {"saddle": "black"}, "total": 0, "invalid": []},
+    {"title": "exactly the limit", "input": {"saddle": "black", "name": "12345678"}, "clean": {"saddle": "black", "name": "12345678"}, "total": 32000, "invalid": []},
+    {"title": "longer than the limit", "input": {"saddle": "black", "name": "123456789"}, "clean": {"saddle": "black"}, "total": 0, "invalid": ["name"]},
+    {"title": "markup is refused", "input": {"saddle": "black", "name": "<b>"}, "clean": {"saddle": "black"}, "total": 0, "invalid": ["name"]},
+    {"title": "emoji are refused", "input": {"saddle": "black", "name": "Ура🚲"}, "clean": {"saddle": "black"}, "total": 0, "invalid": ["name"]},
+    {"title": "unknown fields are ignored", "input": {"saddle": "black", "price": "1", "discount": "99"}, "clean": {"saddle": "black"}, "total": 0, "invalid": []}
+  ]
+}

@@ -1,0 +1,69 @@
+name: bike-shop
+x-wp: &wp
+  build: ./docker
+  image: bike-shop-wp
+  restart: unless-stopped
+  environment:
+    WORDPRESS_DB_HOST: db
+    WORDPRESS_DB_NAME: velo
+    WORDPRESS_DB_USER: velo
+    WORDPRESS_DB_PASSWORD: ${DB_PASSWORD:?run bin/app setup}
+    WORDPRESS_AUTH_KEY: ${WP_SALT}1
+    WORDPRESS_SECURE_AUTH_KEY: ${WP_SALT}2
+    WORDPRESS_LOGGED_IN_KEY: ${WP_SALT}3
+    WORDPRESS_NONCE_KEY: ${WP_SALT}4
+    WORDPRESS_AUTH_SALT: ${WP_SALT}5
+    WORDPRESS_SECURE_AUTH_SALT: ${WP_SALT}6
+    WORDPRESS_LOGGED_IN_SALT: ${WP_SALT}7
+    WORDPRESS_NONCE_SALT: ${WP_SALT}8
+    WORDPRESS_CONFIG_EXTRA: |
+      define('DISABLE_WP_CRON', true);
+      define('DISALLOW_FILE_EDIT', true);
+      define('WP_POST_REVISIONS', 10);
+    WP_CLI_CACHE_DIR: /tmp/wp-cli
+    SMTP_HOST: mail
+    WAYFORPAY_ACCOUNT: ${WAYFORPAY_ACCOUNT:-}
+    WAYFORPAY_SECRET: ${WAYFORPAY_SECRET:-}
+  volumes:
+    - wp:/var/www/html
+    - ./theme/velo:/var/www/html/wp-content/themes/velo:ro
+    - ./plugins/velo-options:/var/www/html/wp-content/plugins/velo-options:ro
+    - ./plugins/velo-wayforpay:/var/www/html/wp-content/plugins/velo-wayforpay:ro
+    - ./docker/mu-plugins:/var/www/html/wp-content/mu-plugins:ro
+    - ./content:/content:ro
+    - ./tests:/tests:ro
+  depends_on:
+    db: { condition: service_healthy }
+
+services:
+  web:
+    <<: *wp
+    ports: ["127.0.0.1:8101:80"]
+  # Runs the WordPress scheduler: WooCommerce background jobs, stock holds
+  cron:
+    <<: *wp
+    user: www-data
+    entrypoint: ["sh", "-c", "until [ -f wp-config.php ] && wp core is-installed 2>/dev/null; do sleep 3; done; while true; do wp cron event run --due-now --quiet; sleep 60; done"]
+  # Catches all letters of the shop
+  mail:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports: ["127.0.0.1:8102:8025"]
+  db:
+    image: mariadb:11.8
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: velo
+      MARIADB_USER: velo
+      MARIADB_PASSWORD: ${DB_PASSWORD:?run bin/app setup}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - db:/var/lib/mysql
+      - ./docker/test-db.sql:/docker-entrypoint-initdb.d/test-db.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      retries: 40
+volumes:
+  wp:
+  db:

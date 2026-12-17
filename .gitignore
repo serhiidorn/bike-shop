@@ -1,0 +1,7 @@
+.env
+node_modules/
+vendor/
+studio/models/
+studio/out/
+__pycache__/
+.idea/

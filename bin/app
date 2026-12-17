@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Project control script. Run bin/app for the command list.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+URL=http://localhost:8101
+wp() { docker compose exec -T -u www-data web wp "$@"; }
+secret() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
+fill() { grep -q "^$1=$" .env && sed -i "s|^$1=$|$1=$2|" .env || true; }
+env_value() { sed -n "s/^$1=//p" .env; }
+
+case "${1:-}" in
+  setup)     # first run: .env, containers, WordPress, WooCommerce, catalog
+    [ -f .env ] || { cp .env.example .env; chmod 600 .env; }
+    fill DB_PASSWORD "$(secret 12)"; fill WP_ADMIN_PASSWORD "$(secret 6)"; fill WP_SALT "$(secret 32)"
+    docker compose up -d --build
+    until docker compose exec -T web test -f wp-config.php; do sleep 1; done
+    wp core is-installed 2>/dev/null || wp core install --url="$URL" --title=Shop \
+      --admin_user=admin --admin_password="$(env_value WP_ADMIN_PASSWORD)" --admin_email=admin@example.com --skip-email
+    wp language core install uk --activate
+    wp option update timezone_string Europe/Kyiv
+    wp rewrite structure '/%postname%/'
+    wp theme activate velo # before WooCommerce: the first command after its activation may stop silently
+    wp plugin is-installed woocommerce || wp plugin install woocommerce --version=11.3.2
+    wp plugin activate woocommerce velo-options velo-wayforpay
+    wp language plugin install woocommerce uk
+    wp eval-file /content/seed.php
+    wp rewrite flush
+    [ "$(wp option get stylesheet)" = velo ] || { echo 'The theme is not active, run: bin/app wp theme activate velo' >&2; exit 1; }
+    echo "Shop: $URL. Admin panel: $URL/wp-admin, login admin, password in .env (WP_ADMIN_PASSWORD)" ;;
+  up)        docker compose up -d; echo "Shop: $URL" ;;
+  down)      docker compose down ;;
+  fresh)     # refill the catalog and settings; orders are removed
+    wp eval-file /content/seed.php ;;
+  test)      # separate velo_test database, the network is not used
+    docker compose exec -T -u www-data -e WORDPRESS_DB_NAME=velo_test web sh -c '
+      wp core is-installed 2>/dev/null || { wp core install --url=http://test.local --title=Test --admin_user=admin --admin_password=test --admin_email=admin@example.com --skip-email && wp plugin activate woocommerce velo-options velo-wayforpay && wp theme activate velo; } >/dev/null
+      phpunit --do-not-cache-result --colors=never --bootstrap /tests/bootstrap.php /tests'
+    node --test tests/js/ ;;
+  wp)        wp "${@:2}" ;;
+  logs)      docker compose logs --tail=80 "${@:2}" ;;
+  *)         echo "bin/app setup | up | down | fresh | test | wp ... | logs" ;;
+esac
